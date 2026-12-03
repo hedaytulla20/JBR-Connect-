@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>JBR GLOBAL secure payment</title>
+<style>
+  body{margin:0;font-family:-apple-system,Roboto,Segoe UI,sans-serif;background:#f2f4f7;color:#111827}
+  .wrap{padding:24px 20px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+  .mark{width:34px;height:34px;border-radius:10px;background:#e56b32;color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px}
+  .card{margin-top:20px;background:#fff;border-radius:16px;padding:18px}
+  .muted{color:#697386;font-size:13px;line-height:19px}
+  .amount{font-size:26px;font-weight:800;margin:6px 0}
+  button{margin-top:16px;width:100%;padding:13px;border:0;border-radius:11px;background:#e56b32;color:#fff;font-weight:700;font-size:15px}
+</style>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="mark">&#128717;</div>JBR GLOBAL</div>
+  <div class="card">
+    <div class="muted">Secure payment powered by Razorpay</div>
+    <div class="amount" id="amount">-</div>
+    <div class="muted" id="status">Preparing your payment...</div>
+    <button id="retry" style="display:none" onclick="openCheckout()">Open payment window</button>
+  </div>
+</div>
+<script>
+  var cfg = null;
+  function bridge() {
+    return (window.AndroidBridge && typeof window.AndroidBridge.onSuccess === 'function')
+      ? window.AndroidBridge : null;
+  }
+  function fmt(paise) {
+    try { return '\u20B9' + (paise / 100).toLocaleString('en-IN'); } catch (e) { return '\u20B9' + (paise / 100); }
+  }
+  function openCheckout() {
+    if (!cfg) return;
+    var options = {
+      key: cfg.keyId,
+      amount: cfg.amount,
+      currency: cfg.currency || 'INR',
+      order_id: cfg.orderId,
+      name: cfg.name || 'JBR GLOBAL',
+      description: cfg.description || 'Order payment',
+      image: cfg.image || '',
+      prefill: cfg.prefill || {},
+      notes: { orderId: cfg.localOrderId || '' },
+      theme: { color: '#E56B32' },
+      handler: function (response) {
+        if (bridge()) bridge().onSuccess(JSON.stringify(response));
+      },
+      modal: {
+        escape: false,
+        ondismiss: function () {
+          if (bridge()) bridge().onDismiss();
+        }
+      }
+    };
+    var rzp = new Razorpay(options);
+    rzp.on('payment.failed', function (response) {
+      var err = (response && response.error) ? response.error : {};
+      if (bridge()) bridge().onFailure(JSON.stringify({ code: err.code || '', description: err.description || 'Payment failed' }));
+    });
+    rzp.open();
+    document.getElementById('retry').style.display = 'none';
+    document.getElementById('status').innerText = 'Complete the payment in the Razorpay window.';
+  }
+  function startCheckout(configJson) {
+    cfg = configJson;
+    document.getElementById('amount').innerText = fmt(cfg.amount);
+    openCheckout();
+  }
+  window.addEventListener('error', function (e) {
+    if (bridge()) bridge().onFailure(JSON.stringify({ code: 'PAGE_ERROR', description: String(e.message || 'Checkout page error') }));
+  });
+</script>
+</body>
+</html>
