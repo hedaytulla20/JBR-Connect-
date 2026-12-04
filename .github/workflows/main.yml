@@ -5,35 +5,84 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
+    name: Build debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: Unzip Source Code
-      run: |
-        mkdir android_source
-        unzip "JBR-GLOBAL-Android-source (3).zip" -d android_source
+      - name: Locate the Android project
+        id: locate
+        run: |
+          set -euo pipefail
+          if [ -f settings.gradle.kts ]; then
+            echo "Project already at repository root."
+            echo "unpacked=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        java-version: '17'
-        distribution: 'temurin'
+          ZIP=$(ls -1 *.zip 2>/dev/null | head -1 || true)
+          if [ -z "${ZIP:-}" ]; then
+            echo "::error::No settings.gradle.kts and no source zip found."
+            exit 1
+          fi
+          echo "Found source archive: $ZIP"
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x android_source/gradlew
+          rm -rf /tmp/jbr-src && mkdir -p /tmp/jbr-src
+          unzip -q "$ZIP" -d /tmp/jbr-src
 
-    - name: Build Debug APK
-      run: ./gradlew assembleDebug
-      working-directory: ./android_source
+          SETTINGS=$(find /tmp/jbr-src -name settings.gradle.kts -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::The archive does not contain settings.gradle.kts"
+            exit 1
+          fi
+          PROJECT=$(dirname "$SETTINGS")
+          echo "Gradle project found in: $PROJECT"
 
-    - name: Upload APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: app-debug-apk
-        path: android_source/app/build/outputs/apk/debug/app-debug.apk
+          cp -a "$PROJECT"/. .
+          echo "unpacked=true" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Show APK
+        run: ls -lh app/build/outputs/apk/debug/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Save the unpacked project to the repository
+        if: steps.locate.outputs.unpacked == 'true'
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit."
+            exit 0
+          fi
+          git commit -m "Unpack Android project into repository root [skip ci]"
+          git push
  
