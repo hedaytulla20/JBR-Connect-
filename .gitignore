@@ -1,0 +1,19 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+# Real Firebase config is injected at build time (never commit your project config)
+app/google-services.json
+firebase/functions/node_modules/
+firebase/.firebase/
+*.jks
+*.keystore
+hs_err_pid*.log
+*.log

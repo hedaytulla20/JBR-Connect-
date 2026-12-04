@@ -1,0 +1,11 @@
+{
+  "name": "jbr-global-functions",
+  "description": "Server-side Razorpay order creation + payment verification for JBR GLOBAL",
+  "main": "index.js",
+  "engines": { "node": "20" },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^5.1.1"
+  },
+  "private": true
+}

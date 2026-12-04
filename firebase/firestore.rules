@@ -1,0 +1,99 @@
+rules_version = '2';
+
+// JBR GLOBAL security rules
+// - Public catalogue (active products/categories, published pages, footer settings)
+// - Customers own their cart, wishlist, addresses and orders
+// - Only users with users/{uid}.role == "admin" can manage the store
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(userDoc())
+        && get(userDoc()).data.role == 'admin';
+    }
+
+    // ----------------------------- catalogue -----------------------------
+    match /products/{productId} {
+      allow read: if (resource.data.active == true) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow read: if (resource.data.active == true) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // --------------------------- content pages ---------------------------
+    match /pages/{slug} {
+      allow read: if (resource.data.published == true) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /settings/{docId} {
+      allow read: if true;          // footer / contact info is public
+      allow write: if isAdmin();
+    }
+
+    // ------------------------------- users -------------------------------
+    match /users/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'customer';
+      // A customer may edit their own profile but never their role.
+      allow update: if (isSignedIn() && request.auth.uid == uid
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']))
+                    || isAdmin();
+      allow delete: if isAdmin();
+
+      match /addresses/{addressId} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // -------------------------------- cart -------------------------------
+    match /carts/{uid}/{document=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /wishlists/{uid}/{document=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ------------------------------- orders ------------------------------
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'PLACED'
+        && request.resource.data.paymentStatus == 'PENDING'
+        && request.resource.data.total > 0;
+      // Customers may only cancel their own unpaid order; everything else is admin/server.
+      allow update: if isAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid
+            && request.resource.data.status == 'CANCELLED'
+            && resource.data.paymentStatus != 'PAID');
+      allow delete: if isAdmin();
+    }
+
+    // Admin allow-list is read-only from the app (managed in the console / by an admin).
+    match /admins/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Deny anything not matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
