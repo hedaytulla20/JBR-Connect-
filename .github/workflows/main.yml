@@ -1,3 +1,8 @@
+
+::notice::Found Firebase config at ./google-services (1).json and copied it to app/google-services.json
+::notice::Firebase project: <your-project-id>
+::notice::Package names in config: com.jbrglobal.app
+Firebase config OK - the APK will connect to <your-project-id>.
 name: Build Android APK 
 
 on:
