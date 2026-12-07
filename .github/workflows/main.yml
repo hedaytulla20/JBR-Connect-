@@ -1,127 +1,31 @@
 
-::notice::Found Firebase config at ./google-services (1).json and copied it to app/google-services.json
-::notice::Firebase project: <your-project-id>
-::notice::Package names in config: com.jbrglobal.app
-Firebase config OK - the APK will connect to <your-project-id>.
-name: Build Android APK 
 
-on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build:
-    name: Build debug APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Locate the Android project
-        id: locate
-        run: |
-          set -euo pipefail
-          if [ -f settings.gradle.kts ]; then
-            echo "Project already at repository root."
-            echo "unpacked=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          ZIP=$(ls -1 *.zip 2>/dev/null | head -1 || true)
-          if [ -z "${ZIP:-}" ]; then
-            echo "::error::No settings.gradle.kts and no source zip found."
-            exit 1
-          fi
-          echo "Found source archive: $ZIP"
-
-          rm -rf /tmp/jbr-src && mkdir -p /tmp/jbr-src
-          unzip -q "$ZIP" -d /tmp/jbr-src
-
-          SETTINGS=$(find /tmp/jbr-src -name settings.gradle.kts -print -quit)
-          if [ -z "$SETTINGS" ]; then
-            echo "::error::The archive does not contain settings.gradle.kts"
-            exit 1
-          fi
-          PROJECT=$(dirname "$SETTINGS")
-          echo "Gradle project found in: $PROJECT"
-
-          # Copy the project in, but never touch this repository's own .github folder:
-          # a bot push that edits a workflow file is rejected by GitHub.
-          ( cd "$PROJECT" && tar --exclude=.github -cf - . ) | tar -xf -
-          echo "unpacked=true" >> "$GITHUB_OUTPUT"
-
-      # Firebase config, two ways - either one works:
-      #   A) upload google-services.json to app/google-services.json in this repository
-      #   B) store its contents as the secret GOOGLE_SERVICES_JSON
-      - name: Connect Firebase (google-services.json)
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          set -euo pipefail
-          if [ -f app/google-services.json ]; then
-            echo "::notice::Using the google-services.json committed in the repository."
-          elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "::notice::Using google-services.json from the GOOGLE_SERVICES_JSON secret."
-          else
-            echo "::error::No Firebase config found. Upload google-services.json to app/google-services.json in this repository (or add the GOOGLE_SERVICES_JSON secret), then run the workflow again."
-            echo "::error::The build is stopped on purpose: without this file the APK can only show the 'Firebase is not connected yet' screen."
-            exit 1
-          fi
-
-          PROJECT=$(jq -r '.project_info.project_id' app/google-services.json)
-          PACKAGES=$(jq -r '[.client[]?.client_info.android_client_info.package_name] | join(", ")' app/google-services.json)
-          echo "::notice::Firebase project: $PROJECT"
-          echo "::notice::Package names in config: $PACKAGES"
-          if ! printf '%s' "$PACKAGES" | grep -q 'com.jbrglobal.app'; then
-            echo "::error::This google-services.json has no Android app for com.jbrglobal.app. In Firebase: Project settings > Your apps > Add app > Android, package name com.jbrglobal.app, then download the file again."
-            exit 1
-          fi
-          echo "Firebase config OK."
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-          cache: gradle
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Show APK and signing fingerprints
-        run: |
-          ls -lh app/build/outputs/apk/debug/
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BUILD_TOOLS/apksigner" verify --print-certs app/build/outputs/apk/debug/*.apk \
-            | grep -E "SHA-1|SHA-256" || true
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-      - name: Save the unpacked project to the repository
-        if: steps.locate.outputs.unpacked == 'true'
-        continue-on-error: true
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Nothing new to commit."
-            exit 0
-          fi
-          git commit -m "Unpack Android project into repository root [skip ci]"
-          git push
+{
+  "project_info": {
+    "project_number": "420897654696",
+    "project_id": "jbr-connect",
+    "storage_bucket": "jbr-connect.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:420897654696:android:8e22fc029a5c3857cc3f9d",
+        "android_client_info": {
+          "package_name": "com.jbrglobal.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDtSsP3S9zEwzlwjpujOuR28oq33BDMoDE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
