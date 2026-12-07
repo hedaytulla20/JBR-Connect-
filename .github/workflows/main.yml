@@ -1,1 +1,37 @@
+name: Build Android APK
 
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write Firebase config
+        run: |
+          mkdir -p app
+          cat > app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"420897654696","project_id":"jbr-connect","storage_bucket":"jbr-connect.firebasestorage.app"},"client":[{"client_info":{"mobilesdk_app_id":"1:420897654696:android:8e22fc029a5c3857cc3f9d","android_client_info":{"package_name":"com.jbrglobal.app"}},"oauth_client":[],"api_key":[{"current_key":"AIzaSyDtSsP3S9zEwzlwjpujOuR28oq33BDMoDE"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
+          JSON
+          jq -e . app/google-services.json > /dev/null
+          echo "Firebase project: $(jq -r '.project_info.project_id' app/google-services.json)"
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
